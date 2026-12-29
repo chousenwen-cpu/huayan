@@ -1,0 +1,108 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>body{margin:0}</style></head><body><title>華嚴疏鈔日課</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="華嚴經疏鈔會本（CBETA 乾隆藏 L1557）自修讀本。前三十天日課，經、疏、鈔分色，可寫筆記、記進度、按期回顧、全文檢索。">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700&display=swap">
+<style>
+/* 版面：單欄閱讀，底部固定分頁；配色取磁青紙金泥寫經 */
+:root{--bg:#f4f6f8;--card:#fff;--fg:#1c2435;--mute:#5d677a;--line:#d5dbe5;--jing:#765000;--chao:#24586b;--acc:#2b447d;--on:#fff;--mark:#ffe58a;--fs:19px;--serif:"Noto Serif TC","Songti TC","PMingLiU",serif}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121a30;--card:#19233d;--fg:#e4e7ef;--mute:#9aa5bd;--line:#2e3b5c;--jing:#e8c777;--chao:#9cc8d4;--acc:#a9bdf0;--on:#121a30;--mark:#6b5512;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#121a30;--card:#19233d;--fg:#e4e7ef;--mute:#9aa5bd;--line:#2e3b5c;--jing:#e8c777;--chao:#9cc8d4;--acc:#a9bdf0;--on:#121a30;--mark:#6b5512;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,sans-serif}
+main{max-width:42rem;margin:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 96px}
+h1{font:700 1.45rem/1.4 var(--serif);margin:0 0 4px}
+p{margin:0 0 1em}.mute{color:var(--mute);font-size:.88rem}
+button,select,input,textarea{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 12px;max-width:100%}
+button{cursor:pointer}button.on,.primary{background:var(--acc);border-color:var(--acc);color:var(--on)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+textarea{width:100%;box-sizing:border-box;min-height:7em}
+article{font-family:var(--serif);font-size:var(--fs);line-height:1.95;overflow-wrap:anywhere;white-space:pre-wrap}
+article>div{margin-bottom:1em}
+.j{color:var(--jing);font-weight:700}
+.c{color:var(--chao);font-size:.9em}
+.c::before{content:"〔鈔〕";font-size:.75em;opacity:.8}
+.s::before{content:"〔疏〕";font-size:.7em;color:var(--mute)}
+.no-j .j,.no-s .s,.no-c .c{display:none}
+details{font-size:.8em;color:var(--mute)}
+mark{background:var(--mark);color:inherit}
+ul{list-style:none;padding:0;margin:0}li{border-bottom:1px solid var(--line)}
+li button{display:block;width:100%;text-align:left;border:0;background:none;padding:12px 2px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+nav button{flex:1;border:0;border-radius:0;padding:14px 2px}
+</style>
+<main id="m">載入中…</main>
+<nav id="nav"></nav>
+<!--DATA-->
+<script>
+const HY={juan:{},days:[],add(n,b){this.juan[n]=b},course(d){this.days=d}};
+/*BOOT*/
+</script>
+<script>
+(()=>{
+const $=s=>document.querySelector(s), m=$('#m');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let st={done:{},rev:{},notes:{},hide:{},fs:19};
+try{Object.assign(st,JSON.parse(localStorage.getItem('hysc')||'{}'))}catch(e){}
+let canSave=true;
+const save=()=>{try{localStorage.setItem('hysc',JSON.stringify(st))}catch(e){canSave=false}};
+const today=()=>{const d=new Date();return Math.floor((d-d.getTimezoneOffset()*6e4)/864e5)};
+const load=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+const need=async n=>{if(!HY.juan[n])await load('data/juan-'+String(n).padStart(2,'0')+'.js')};
+const maxJuan=window.HY_SINGLE?1:80;
+const nextDay=()=>(HY.days.find(x=>!st.done[x.d])||HY.days[HY.days.length-1]).d;
+const due=()=>HY.days.flatMap(x=>{const t=st.done[x.d];if(t==null)return[];const done=st.rev[x.d]||[];const g=[1,7,30].filter(k=>today()-t>=k&&!done.includes(k));return g.length?[{x,g}]:[]});
+const block=(b,q)=>{
+  const h=b.r.map(([k,t])=>{let e=esc(t);if(q)e=e.split(esc(q)).join('<mark>'+esc(q)+'</mark>');return k==='y'?e:'<span class="'+(k==='o'?'s':k)+'">'+e+'</span>'}).join('');
+  return b.t==='y'?'<details><summary>音釋（難字讀音）</summary>'+h+'</details>':'<div>'+h+'</div>'};
+const tools=()=>'<div class="row">'+[['j','經'],['s','疏'],['c','鈔']].map(([k,n])=>'<button data-layer="'+k+'" class="'+(st.hide[k]?'':'on')+'" aria-pressed="'+!st.hide[k]+'">'+n+'</button>').join('')+'<button data-fs="-1" aria-label="縮小字">字－</button><button data-fs="1" aria-label="放大字">字＋</button></div>';
+const art=(bl,q)=>'<article id="art" class="'+Object.keys(st.hide).filter(k=>st.hide[k]).map(k=>'no-'+k).join(' ')+'">'+bl.map(b=>block(b,q)).join('')+'</article>';
+let view='day',day=null,juanNo=1;
+function tab(v){view=v;if(v==='day')day=null;render();scrollTo(0,0)}
+async function render(){
+  document.documentElement.style.setProperty('--fs',st.fs+'px');
+  $('#nav').innerHTML=[['day','日課'],['list','課表'],['rev','回顧'+(due().length?' '+due().length:'')],['book','全書'],['set','設定']].map(([k,n])=>'<button data-tab="'+k+'" class="'+(view===k?'on':'')+'">'+n+'</button>').join('');
+  if(view==='day'){
+    const d=day||nextDay(), x=HY.days[d-1];await need(x.juan);
+    const n=Object.keys(st.done).length;
+    m.innerHTML='<h1>第 '+d+' 天</h1><div class="mute">'+esc(x.pin)+'・卷第'+x.juan+'・約 '+x.n+' 字・已完成 '+n+'／30</div>'+tools()+art(HY.juan[x.juan].slice(x.from,x.to))+
+    '<p><label for="note">本日筆記</label><textarea id="note" data-note="'+d+'">'+esc(st.notes[d]||'')+'</textarea></p><div class="row">'+
+    '<button class="primary" data-done="'+d+'">'+(st.done[d]!=null?'取消完成':'完成今日功課')+'</button>'+(d>1?'<button data-day="'+(d-1)+'">前一天</button>':'')+(d<30?'<button data-day="'+(d+1)+'">後一天</button>':'')+'</div>';
+  }else if(view==='list'){
+    m.innerHTML='<h1>三十天課表</h1><ul>'+HY.days.map(x=>'<li><button data-day="'+x.d+'">'+(st.done[x.d]!=null?'✓ ':'')+'第 '+x.d+' 天<div class="mute">'+esc(x.head)+'… （'+x.n+' 字）</div></button></li>').join('')+'</ul>';
+  }else if(view==='rev'){
+    const l=due();
+    m.innerHTML='<h1>回顧</h1><p class="mute">完成後第 1、7、30 天會列在這裡。</p>'+(l.length?'<ul>'+l.map(({x,g})=>'<li><button data-day="'+x.d+'">第 '+x.d+' 天（第 '+Math.max(...g)+' 天回顧）<div class="mute">'+esc(st.notes[x.d]||x.head)+'</div></button><button data-rev="'+x.d+'">✓ 已回顧</button></li>').join('')+'</ul>':'<p>今天沒有到期的回顧。</p>');
+  }else if(view==='book'){
+    await need(juanNo);
+    m.innerHTML='<h1>全書與檢索</h1><div class="row"><select id="juan" aria-label="選卷">'+Array.from({length:maxJuan},(_,i)=>'<option value="'+(i+1)+'"'+(i+1===juanNo?' selected':'')+'>卷第'+(i+1)+'</option>').join('')+'</select></div><form id="sf" class="row"><input id="q" placeholder="輸入詞句" aria-label="檢索詞"><button>檢索'+(maxJuan>1?'全書':'本卷')+'</button></form><div id="res" aria-live="polite"></div>'+tools()+art(HY.juan[juanNo]);
+  }else{
+    m.innerHTML='<h1>設定與說明</h1><p class="mute">進度和筆記只存在這支裝置的瀏覽器，清除瀏覽資料會一併刪除。請定期備份。</p>'+(canSave?'':'<p>目前無法儲存進度。</p>')+
+    '<textarea id="bk" aria-label="備份內容">'+esc(JSON.stringify(st))+'</textarea><div class="row"><button data-act="copy">複製備份</button><button data-act="restore">用上方內容還原</button><span id="msg" role="status"></span></div>'+
+    '<h1>資料來源與版權</h1><p>《大方廣佛華嚴經疏鈔會本》唐 實叉難陀譯、唐 澄觀述。《乾隆大藏經》No. 1557。電子版：中華電子佛典協會／財團法人佛教電子佛典基金會（CBETA）XML P5a，版本庫 2026-12-24（f347dcb）。</p><p>CBETA 資料僅限非營利使用；轉載須保持核心內容不變，並附版權與版本資訊（cbeta.org/copyright）。本程式只改變排版與分段顯示：換行接續，省略卷首尾題與署名，缺字依 CBETA 缺字表呈現。</p><p class="mute">本本不含《懸談》。日課依經文段與其疏鈔切分，長段在段落處分開，並非正式科判。</p>';
+  }
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.tab)return tab(d.tab);
+  if(d.day){day=+d.day;view='day';render();scrollTo(0,0);return}
+  if(d.done){if(st.done[d.done]!=null){delete st.done[d.done];delete st.rev[d.done]}else st.done[d.done]=today();day=+d.done;save();return render()}
+  if(d.rev){const t=st.done[d.rev];st.rev[d.rev]=[1,7,30].filter(k=>today()-t>=k);save();return render()}
+  if(d.layer){st.hide[d.layer]=!st.hide[d.layer];save();$('#art').classList.toggle('no-'+d.layer,st.hide[d.layer]);b.classList.toggle('on',!st.hide[d.layer]);b.setAttribute('aria-pressed',!st.hide[d.layer]);return}
+  if(d.fs){st.fs=Math.min(30,Math.max(15,st.fs+2*d.fs));save();document.documentElement.style.setProperty('--fs',st.fs+'px');return}
+  if(d.go){juanNo=+d.go;const q=d.q;render().then(()=>{$('#art').innerHTML=HY.juan[juanNo].map(x=>block(x,q)).join('');const k=$('#art mark');if(k)k.scrollIntoView({block:'center'})});return}
+  if(d.act==='copy'){const t=$('#bk');const fail=()=>{t.select();$('#msg').textContent='請手動複製'};navigator.clipboard?navigator.clipboard.writeText(t.value).then(()=>$('#msg').textContent='已複製',fail):fail()}
+  if(d.act==='restore'){try{const o=JSON.parse($('#bk').value);if(!o.done||!o.notes)throw 0;st=Object.assign({done:{},rev:{},notes:{},hide:{},fs:19},o);save();$('#msg').textContent='已還原'}catch(x){$('#msg').textContent='內容格式不對，未還原'}}
+});
+document.addEventListener('input',e=>{const d=e.target.dataset.note;if(d){st.notes[d]=e.target.value;save()}});
+document.addEventListener('change',e=>{if(e.target.id==='juan'){juanNo=+e.target.value;render()}});
+document.addEventListener('submit',async e=>{
+  e.preventDefault();const q=$('#q').value.trim(),res=$('#res');if(q.length<2){res.textContent='請輸入至少兩個字。';return}
+  res.textContent='檢索中…';const out=[];let total=0;
+  try{for(let n=1;n<=maxJuan;n++){await need(n);for(const b of HY.juan[n]){const t=b.r.map(r=>r[1]).join(''),i=t.indexOf(q);if(i<0)continue;total++;if(out.length<60)out.push('<li><button data-go="'+n+'" data-q="'+esc(q)+'">卷第'+n+'<div class="mute">…'+esc(t.slice(Math.max(0,i-12),i+q.length+18))+'…</div></button></li>')}}
+  }catch(x){res.textContent='有卷檔讀不到，請確認 data 資料夾和 index.html 放在一起。';return}
+  res.innerHTML='<p class="mute">'+total+' 段'+(total>60?'，顯示前 60 段':'')+'</p><ul>'+out.join('')+'</ul>';
+});
+(async()=>{try{if(!HY.days.length)await load('data/course.js');await render()}catch(e){m.textContent='讀不到資料檔。請先解壓縮整個資料夾，再開啟 index.html。'}})();
+})();
+</script>
+</body></html>
