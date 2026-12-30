@@ -64,8 +64,12 @@ const hist=()=>{try{return JSON.parse(localStorage.getItem('hysc_hist')||'[]')}c
 const keepHist=()=>{if(!st.vers.length)return;const h=hist();h.unshift({at:new Date().toLocaleString('zh-TW'),vers:JSON.parse(JSON.stringify(st.vers))});h.length=Math.min(h.length,30);while(h.length){try{localStorage.setItem('hysc_hist',JSON.stringify(h));break}catch(e){h.pop()}}};
 /* 別的分頁存檔後，這頁要先讀進來，避免用舊資料覆蓋 */
 const sync=()=>{try{const o=JSON.parse(localStorage.getItem('hysc'));if(!o)return false;const{cur,draft}=st;Object.assign(st,o,{cur,draft});return true}catch(e){return false}};
-let listPage=null;
-let editing=false,before=0,after=0,query='',armed=false;
+let listPage=null,armedPage=false;
+/* 頁數範圍：按「－／＋」在最前或最後新增一頁 */
+const blanks=()=>st.vers.flatMap(v=>Object.keys(v.e)).filter(k=>k.startsWith('0:')).map(k=>+k.slice(2));
+const lo=()=>Math.min(1,st.min??1,...blanks());
+const hi=()=>Math.max(HY.days.length,st.max??0,...blanks());
+let editing=false,query='',armed=false;
 const KN={j:'經',s:'疏',c:'鈔',o:'文',y:'音釋'};
 const today=()=>{const d=new Date();return Math.floor((d-d.getTimezoneOffset()*6e4)/864e5)};
 const load=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)});
@@ -90,22 +94,23 @@ const cls=()=>Object.keys(st.hide).filter(k=>st.hide[k]).map(k=>'no-'+k).join(' 
 const range=(n,a,z)=>Array.from({length:z-a},(_,x)=>block(n,a+x)).join('');
 const art=inner=>'<article id="art" class="'+cls()+'">'+inner+'</article>';
 let view='day',day=null,juanNo=1;
-function tab(v){view=v;query='';before=after=0;if(v==='day')day=null;render();scrollTo(0,0)}
+function tab(v){view=v;query='';if(v==='day')day=null;render();scrollTo(0,0)}
 async function render(){
   document.documentElement.style.setProperty('--fs',st.fs+'px');
   $('#nav').innerHTML=[['day','日課'],['list','課表'],['rev','回顧'+(due().length?' '+due().length:'')],['book','全書'],['set','設定']].map(([k,n])=>'<button data-tab="'+k+'" class="'+(view===k?'on':'')+'">'+n+'</button>').join('');
   if(view==='day'){
-    const d=day??nextDay(), x=getDay(d);day=d;
-    const list=Array.from({length:before+after+1},(_,k)=>getDay(d-before+k));for(const y of list)await need(y.juan);
-    const n=Object.keys(st.done).length,multi=list.length>1;
+    const d=Math.max(lo(),Math.min(hi(),day??nextDay())), x=getDay(d);day=d;
+    await need(x.juan);
+    const n=Object.keys(st.done).length;
     const btn=(attr,label,off,aria)=>'<button '+attr+(off?' disabled':'')+(aria?' aria-label="'+aria+'"':'')+'>'+label+'</button>';
+    const added=(d<1&&d===lo())||(d>HY.days.length&&d===hi());
     m.innerHTML='<h1>第 '+d+' 天</h1><div class="mute">'+esc(x.pin)+(x.juan?'・卷第'+x.juan+'・約 '+x.n+' 字':'')+'・已完成 '+n+'／'+HY.days.length+'</div>'+tools()+
-    art(list.map(y=>(multi?'<h2 id="d'+y.d+'">第 '+y.d+' 天'+(y.d===d?'（本課）':'')+'</h2>':'')+range(y.juan,y.from,y.to)).join(''))+
+    art(range(x.juan,x.from,x.to))+
     '<p><label for="note">第 '+d+' 天筆記</label><textarea id="note" data-note="'+d+'">'+esc(st.notes[d]||'')+'</textarea></p><div class="row">'+
-    '<button class="primary" data-done="'+d+'">'+(st.done[d]!=null?'取消完成':'完成今日功課')+'</button></div>'+
-    (multi?'<div class="mute">目前顯示第 '+list[0].d+'–'+list[list.length-1].d+' 天</div>':'')+
-    '<div class="days" id="days"><div>'+btn('data-ext="b1"','－',false,'多顯示前一天')+btn('data-ext="b-1"','＋',!before,'收回前面一天')+btn('data-day="'+(d-1)+'"','前一天')+'</div><div>'+
-    btn('data-day="'+(d+1)+'"','後一天')+btn('data-ext="a1"','＋',false,'多顯示後一天')+btn('data-ext="a-1"','－',!after,'收回後面一天')+'</div></div>';
+    '<button class="primary" data-done="'+d+'">'+(st.done[d]!=null?'取消完成':'完成今日功課')+'</button>'+(added?'<button data-rmpage="'+d+'">'+(armedPage?'再按一次刪除本頁':'刪除本頁')+'</button>':'')+'</div>'+
+    '<div class="days"><div>'+btn('data-newpage="-1"','－',false,'在最前面新增一頁')+btn('data-day="'+(d-1)+'"','前一天',d<=lo())+'</div><div>'+
+    btn('data-day="'+(d+1)+'"','後一天',d>=hi())+btn('data-newpage="1"','＋',false,'在最後面新增一頁')+'</div></div>'+
+    '<p class="mute">「－」在最前面新增一頁（目前最前是第 '+lo()+' 天）。「＋」在最後面新增一頁（目前最後是第 '+hi()+' 天）。</p>';
   }else if(view==='list'){
     const pages=Math.ceil(HY.days.length/100);if(listPage==null)listPage=Math.floor((nextDay()-1)/100);
     m.innerHTML='<h1>課表（'+HY.days.length+' 天）</h1><div class="row"><select id="pg" aria-label="選擇天數範圍">'+Array.from({length:pages},(_,p)=>'<option value="'+p+'"'+(p===listPage?' selected':'')+'>第 '+(p*100+1)+'–'+Math.min(HY.days.length,p*100+100)+' 天</option>').join('')+'</select></div><ul>'+
@@ -130,7 +135,12 @@ document.addEventListener('click',e=>{
   if(d.hist!=null){const h=hist()[+d.hist];if(h){keepHist();st.vers=h.vers;st.cur=h.vers.length?h.vers[h.vers.length-1].n:0;st.draft=null;save()}return keep()}
   if(d.del){if(!armed){armed=true}else{keepHist();st.seq=Math.max(st.seq||0,st.cur);st.vers=st.vers.filter(v=>v.n!==st.cur);st.cur=0;st.draft=null;armed=false;save()}return keep()}
   armed=false;
-  if(d.ext){const k=d.ext[0],v=+d.ext.slice(1);if(k==='b')before=Math.max(0,before+v);else after=Math.max(0,after+v);return keep('days')}
+  if(d.newpage){const to=d.newpage==='-1'?lo()-1:hi()+1;if(d.newpage==='-1')st.min=to;else st.max=to;save();day=to;query='';armedPage=false;render();scrollTo(0,0);return}
+  if(d.rmpage){const p=+d.rmpage,k='0:'+p,has=st.notes[p]||st.done[p]!=null||blanks().includes(p)||(st.draft&&st.draft.id===k);
+    if(has&&!armedPage){armedPage=true;return keep()}
+    keepHist();st.vers.forEach(v=>delete v.e[k]);delete st.notes[p];delete st.done[p];delete st.rev[p];if(st.draft&&st.draft.id===k)st.draft=null;
+    if(p<1)st.min=p+1;else st.max=p-1;armedPage=false;day=p<1?p+1:p-1;save();render();scrollTo(0,0);return}
+  armedPage=false;
   if(d.ver!=null){if(!closeDraft())return;st.cur=+d.ver;save();return keep()}
   if(d.mode){if(editing&&!closeDraft())return;editing=!editing;return keep()}
   if(d.edit){if(!closeDraft())return;const [n,i]=d.edit.split(':').map(Number);let r=segs(n,i).map(x=>x.slice());if(!r.length)r=[['j',''],['s',''],['c','']];st.draft={id:d.edit,cur:st.cur,r,was:JSON.stringify(r)};save();return keep()}
@@ -143,7 +153,7 @@ document.addEventListener('click',e=>{
     let v=ver();
     if(d.ed==='new'){const num=Math.max(st.seq||0,0,...st.vers.map(x=>x.n))+1;st.seq=num;v={n:num,e:v?Object.assign({},v.e):{}};st.vers.push(v);st.cur=num}
     if(r.length)v.e[f.id]=r;else delete v.e[f.id];st.draft=null;save();return keep()}
-  if(d.day){if(view!=='day'){before=after=0}query='';day=+d.day;view='day';render();scrollTo(0,0);return}
+  if(d.day){query='';day=+d.day;view='day';render();scrollTo(0,0);return}
   if(d.done){if(st.done[d.done]!=null){delete st.done[d.done];delete st.rev[d.done]}else st.done[d.done]=today();day=+d.done;save();return render()}
   if(d.rev){const t=st.done[d.rev];st.rev[d.rev]=[1,7,30].filter(k=>today()-t>=k);save();return render()}
   if(d.layer){st.hide[d.layer]=!st.hide[d.layer];save();$('#art').classList.toggle('no-'+d.layer,st.hide[d.layer]);b.classList.toggle('on',!st.hide[d.layer]);b.setAttribute('aria-pressed',!st.hide[d.layer]);return}
@@ -152,7 +162,7 @@ document.addEventListener('click',e=>{
   if(d.act==='copy'){const t=$('#bk');const fail=()=>{t.select();$('#msg').textContent='請手動複製'};navigator.clipboard?navigator.clipboard.writeText(t.value).then(()=>$('#msg').textContent='已複製',fail):fail()}
   if(d.act==='restore'){try{const o=JSON.parse($('#bk').value);if(!o.done||!o.notes)throw 0;const vs=Array.isArray(o.vers)?o.vers:[];if(!vs.every(v=>Number.isInteger(v.n)&&v.e&&Object.values(v.e).every(r=>Array.isArray(r)&&r.every(x=>KN[x[0]]&&typeof x[1]==='string'))))throw 0;
     keepHist();for(const v of vs){let t=st.vers.find(x=>x.n===v.n);if(!t)st.vers.push(t={n:v.n,e:{}});Object.assign(t.e,v.e)}
-    st.vers.sort((p,q)=>p.n-q.n);for(const k of ['done','rev','notes'])Object.assign(st[k],o[k]||{});st.cur=vs.some(v=>v.n===o.cur)?o.cur:st.cur;st.seq=Math.max(st.seq||0,o.seq||0,0,...st.vers.map(v=>v.n));st.draft=null;save();$('#msg').textContent='已合併'}catch(x){$('#msg').textContent='內容格式不對，未還原'}}
+    st.vers.sort((p,q)=>p.n-q.n);for(const k of ['done','rev','notes'])Object.assign(st[k],o[k]||{});st.cur=vs.some(v=>v.n===o.cur)?o.cur:st.cur;st.min=Math.min(st.min??1,o.min??1);st.max=Math.max(st.max??0,o.max??0);st.seq=Math.max(st.seq||0,o.seq||0,0,...st.vers.map(v=>v.n));st.draft=null;save();$('#msg').textContent='已合併'}catch(x){$('#msg').textContent='內容格式不對，未還原'}}
 });
 /* 重畫時讓畫面停在原處；anchor 指定要固定位置的元件 */
 async function keep(anchor){const y=scrollY,old=anchor&&document.getElementById(anchor),top=old&&old.getBoundingClientRect().top;await render();
