@@ -56,11 +56,17 @@ const save=()=>{try{localStorage.setItem('hysc',JSON.stringify(st));canSave=true
 const getDay=d=>HY.days[d-1]||{d,juan:0,from:d,to:d+1,pin:'自訂頁',n:0};
 const dayOf=(n,i)=>n?(HY.days.find(y=>y.juan===n&&i>=y.from&&i<y.to)||{}).d:i;
 const keyDay=k=>dayOf(...k.split(':').map(Number));
+/* 雲端版（data/juan-NN-1.js），版本代號 -1 */
+const CL=n=>(window.HY_CLOUD||{})[n]||{};
+const cloudOf=d=>Object.fromEntries(Object.entries(CL(getDay(d).juan)).filter(([k])=>keyDay(k)===d));
+const hasCloud=d=>Object.keys(cloudOf(d)).length>0;
+const pad=n=>String(n).padStart(2,'0'),tried={};
+const cloudNeed=async n=>{if(tried[n])return;tried[n]=1;try{await load('data/juan-'+pad(n)+'-1.js'+(/^http/.test(window.location?.protocol)?'?t='+Date.now():''))}catch(e){}};
 const keysOf=(v,d)=>Object.keys(v.e).filter(k=>keyDay(k)===d);
 const versOf=d=>st.vers.filter(v=>keysOf(v,d).length).map(v=>v.n).sort((a,b)=>a-b);
 /* 沒選過就顯示最新的存檔 */
-const curOf=d=>{const l=versOf(d),p=(st.pick||{})[d];return p===0||l.includes(p)?p:(l[l.length-1]||0)};
-const verFor=d=>st.vers.find(v=>v.n===curOf(d));
+const curOf=d=>{const l=versOf(d),p=(st.pick||{})[d];return p===0||l.includes(p)||(p===-1&&hasCloud(d))?p:(l[l.length-1]||(hasCloud(d)?-1:0))};
+const verFor=d=>curOf(d)===-1?{n:-1,e:cloudOf(d)}:st.vers.find(v=>v.n===curOf(d));
 const segs=(n,i)=>{const v=verFor(dayOf(n,i));return (v&&v.e[n+':'+i])||(n?HY.juan[n][i].r:[])};
 /* 課表外的天數是自訂頁（juan 0），前後不設限 */
 const changedDays=()=>{const a=[...new Set(st.vers.flatMap(v=>Object.keys(v.e).map(keyDay)).filter(d=>d!=null))].sort((x,y)=>x-y);return '每一天的版本都各自獨立。'+(a.length?'目前已存檔：第 '+a.join('、')+' 天':'')};
@@ -72,14 +78,14 @@ const keepHist=()=>{if(!st.vers.length)return;const h=hist();h.unshift({at:new D
 const sync=()=>{try{const o=JSON.parse(localStorage.getItem('hysc'));if(!o)return false;const{pick,draft}=st;Object.assign(st,o,{pick,draft});return true}catch(e){return false}};
 let listPage=null,armedPage=false;
 /* 頁數範圍：按「－／＋」在最前或最後新增一頁 */
-const blanks=()=>st.vers.flatMap(v=>Object.keys(v.e)).filter(k=>k.startsWith('0:')).map(k=>+k.slice(2));
+const blanks=()=>st.vers.flatMap(v=>Object.keys(v.e)).concat(Object.keys(CL(0))).filter(k=>k.startsWith('0:')).map(k=>+k.slice(2));
 const lo=()=>Math.min(1,st.min??1,...blanks());
 const hi=()=>Math.max(HY.days.length,st.max??0,...blanks());
 let editing=false,query='',armed=false;
 const KN={j:'經',s:'疏',c:'鈔',o:'文',y:'音釋'};
 const today=()=>{const d=new Date();return Math.floor((d-d.getTimezoneOffset()*6e4)/864e5)};
 const load=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)});
-const need=async n=>{if(n&&!HY.juan[n])await load('data/juan-'+String(n).padStart(2,'0')+'.js')};
+const need=async n=>{if(n&&!HY.juan[n])await load('data/juan-'+pad(n)+'.js');await cloudNeed(n)};
 const maxJuan=window.HY_SINGLE?1:80;
 const nextDay=()=>(HY.days.find(x=>!st.done[x.d])||HY.days[HY.days.length-1]).d;
 const due=()=>HY.days.flatMap(x=>{const t=st.done[x.d];if(t==null)return[];const done=st.rev[x.d]||[];const g=[1,7,30].filter(k=>today()-t>=k&&!done.includes(k));return g.length?[{x,g}]:[]});
@@ -91,14 +97,14 @@ const block=(n,i)=>{
   return b.t==='y'?'<details'+(editing?' open':'')+'><summary>音釋（難字讀音）</summary>'+h+pen+'</details>':'<div>'+h+pen+'</div>'};
 const editor=()=>{const d=st.draft,dd=keyDay(d.id),c=curOf(dd),v=verFor(dd);return '<div class="ed" id="ed">'+d.r.map(([k,t],x)=>'<label for="sg'+x+'">'+KN[k]+'</label><textarea id="sg'+x+'" data-seg="'+x+'" rows="'+Math.min(14,Math.ceil(t.length/14)+1)+'">'+esc(t)+'</textarea>').join('')+
   '<div class="row">'+['j','s','c'].map(k=>'<button data-add="'+k+'">＋'+KN[k]+'段</button>').join('')+'</div><div class="row">'+
-  (c?'<button class="primary" data-ed="save">存入 存'+c+'</button>':'')+'<button class="'+(c?'':'primary')+'" data-ed="new">另存新檔</button><button data-ed="cancel">取消</button>'+
-  (v&&v.e[d.id]?'<button data-ed="revert">此段改回原文</button>':'')+'</div></div>'};
+  (c>0?'<button class="primary" data-ed="save">存入 存'+c+'</button>':'')+'<button class="'+(c>0?'':'primary')+'" data-ed="new">另存新檔</button><button data-ed="cancel">取消</button>'+
+  (c>0&&v&&v.e[d.id]?'<button data-ed="revert">此段改回原文</button>':'')+'</div></div>'};
 const tools=()=>'<div class="row">'+[['j','經'],['s','疏'],['c','鈔']].map(([k,n])=>'<button data-layer="'+k+'" class="'+(st.hide[k]?'':'on')+'" aria-pressed="'+!st.hide[k]+'">'+n+'</button>').join('')+'<button data-fs="-1" aria-label="縮小字">字－</button><button data-fs="1" aria-label="放大字">字＋</button></div>'+
   verRow()+'<div class="mute">'+changedDays()+'</div><div id="note2" class="mute" role="status">'+(canSave?'':'瀏覽器無法儲存，請到「設定」複製備份。')+'</div>';
 const verRow=()=>{const d=view==='day'?day:null,c=d==null?0:curOf(d);
-  return '<div class="row" role="group" aria-label="版本">'+(d==null?'':[0,...versOf(d)].map(n=>'<button data-ver="'+n+'" class="'+(c===n?'on':'')+'" aria-pressed="'+(c===n)+'">'+(n?'存'+n:'原典')+'</button>').join(''))+
+  return '<div class="row" role="group" aria-label="版本">'+(d==null?'':[0,...(hasCloud(d)?[-1]:[]),...versOf(d)].map(n=>'<button data-ver="'+n+'" class="'+(c===n?'on':'')+'" aria-pressed="'+(c===n)+'">'+(n<0?'雲端':n?'存'+n:'原典')+'</button>').join(''))+
   (d==null?'':'<button data-dup="1">＋另存成新版</button>')+
-  '<button data-mode="1" class="'+(editing?'on':'')+'" aria-pressed="'+editing+'">'+(editing?'結束編輯':'編輯')+'</button>'+(c&&editing?'<button data-del="1">'+(armed?'再按一次刪除':'刪除')+' 第 '+d+' 天的存'+c+'</button>':'')+'</div>'};
+  '<button data-mode="1" class="'+(editing?'on':'')+'" aria-pressed="'+editing+'">'+(editing?'結束編輯':'編輯')+'</button>'+(c>0&&editing?'<button data-del="1">'+(armed?'再按一次刪除':'刪除')+' 第 '+d+' 天的存'+c+'</button>':'')+'</div>'};
 const cls=()=>Object.keys(st.hide).filter(k=>st.hide[k]).map(k=>'no-'+k).join(' ');
 const range=(n,a,z)=>Array.from({length:z-a},(_,x)=>block(n,a+x)).join('');
 const art=inner=>'<article id="art" class="'+cls()+'">'+inner+'</article>';
@@ -133,6 +139,7 @@ async function render(){
   }else{
     m.innerHTML='<h1>設定與說明</h1><p class="mute">進度、筆記和修改的存檔只存在這支裝置的瀏覽器，清除瀏覽資料會一併刪除。請定期備份。</p>'+(canSave?'':'<p>目前無法儲存進度。</p>')+
     '<textarea id="bk" aria-label="備份內容">'+esc(JSON.stringify(st))+'</textarea><div class="row"><button data-act="copy">複製備份</button><button data-act="restore">合併上方備份</button><span id="msg" role="status"></span></div>'+
+    '<h1>雲端檔</h1><p class="mute">把各天目前顯示的存檔做成 juan-NN-1.js，下載後上傳到 GitHub 的 data 資料夾。</p><div class="row"><button data-act="cloud">產生雲端檔</button></div><ul id="dl"></ul>'+
     '<h1>存檔歷史</h1><p class="mute">每次存入或刪除前自動保留，最多 30 份。取回會把所有天數的存N換成當時的內容（目前內容也會先保留）。</p><ul>'+(hist().map((h,i)=>'<li><button data-hist="'+i+'">'+esc(h.at)+'・'+h.vers.map(v=>'存'+Number(v.n)+'（'+Object.keys(v.e).length+' 段）').join('、')+'</button></li>').join('')||'<li class="mute">尚無紀錄</li>')+'</ul>'+
     '<h1>資料來源與版權</h1><p>《大方廣佛華嚴經疏鈔會本》唐 實叉難陀譯、唐 澄觀述。《乾隆大藏經》No. 1557。電子版：中華電子佛典協會／財團法人佛教電子佛典基金會（CBETA）XML P5a，版本庫 2026-12-24（f347dcb）。</p><p>CBETA 資料僅限非營利使用；轉載須保持核心內容不變，並附版權與版本資訊（cbeta.org/copyright）。本程式只改變排版與分段顯示：換行接續，省略卷首尾題與署名，缺字依 CBETA 缺字表呈現。</p><p class="mute">本本不含《懸談》。日課依經文段與其疏鈔切分，長段在段落處分開，並非正式科判。</p>';
   }
@@ -142,7 +149,7 @@ document.addEventListener('click',e=>{
   sync();
   if(d.tab)return tab(d.tab);
   if(d.hist!=null){const h=hist()[+d.hist];if(h){keepHist();st.vers=h.vers;st.pick={};st.draft=null;save()}return keep()}
-  if(d.del){const c=curOf(day);if(!c)return;if(!armed){armed=true}else{keepHist();const v=verFor(day);keysOf(v,day).forEach(k=>delete v.e[k]);st.seqd[day]=Math.max(st.seqd[day]||0,c);delete st.pick[day];if(st.draft&&keyDay(st.draft.id)===day)st.draft=null;prune();armed=false;save()}return keep()}
+  if(d.del){const c=curOf(day);if(c<=0)return;if(!armed){armed=true}else{keepHist();const v=verFor(day);keysOf(v,day).forEach(k=>delete v.e[k]);st.seqd[day]=Math.max(st.seqd[day]||0,c);delete st.pick[day];if(st.draft&&keyDay(st.draft.id)===day)st.draft=null;prune();armed=false;save()}return keep()}
   armed=false;
   if(d.dup){if(!closeDraft())return;const c=curOf(day),from=verFor(day),x=getDay(day),src={};
     if(from)keysOf(from,day).forEach(k=>src[k]=from.e[k]);else for(let i=x.from;i<x.to;i++)src[x.juan+':'+i]=x.juan?HY.juan[x.juan][i].r:[['s','']];
@@ -172,11 +179,22 @@ document.addEventListener('click',e=>{
   if(d.layer){st.hide[d.layer]=!st.hide[d.layer];save();$('#art').classList.toggle('no-'+d.layer,st.hide[d.layer]);b.classList.toggle('on',!st.hide[d.layer]);b.setAttribute('aria-pressed',!st.hide[d.layer]);return}
   if(d.fs){st.fs=Math.min(30,Math.max(15,st.fs+2*d.fs));save();document.documentElement.style.setProperty('--fs',st.fs+'px');return}
   if(d.go){juanNo=+d.go;query=d.q;const found=$('#res').innerHTML;render().then(()=>{$('#res').innerHTML=found;$('#q').value=query;const k=$('#art mark');if(k)k.scrollIntoView({block:'center'})});return}
+  if(d.act==='cloud'){exportCloud();return}
   if(d.act==='copy'){const t=$('#bk');const fail=()=>{t.select();$('#msg').textContent='請手動複製'};navigator.clipboard?navigator.clipboard.writeText(t.value).then(()=>$('#msg').textContent='已複製',fail):fail()}
   if(d.act==='restore'){try{const o=JSON.parse($('#bk').value);if(!o.done||!o.notes)throw 0;const vs=Array.isArray(o.vers)?o.vers:[];if(!vs.every(v=>Number.isInteger(v.n)&&v.e&&Object.values(v.e).every(r=>Array.isArray(r)&&r.every(x=>KN[x[0]]&&typeof x[1]==='string'))))throw 0;
     keepHist();for(const v of vs){let t=st.vers.find(x=>x.n===v.n);if(!t)st.vers.push(t={n:v.n,e:{}});Object.assign(t.e,v.e)}
     st.vers.sort((p,q)=>p.n-q.n);for(const k of ['done','rev','notes'])Object.assign(st[k],o[k]||{});for(const k in o.seqd||{})st.seqd[k]=Math.max(st.seqd[k]||0,o.seqd[k]);Object.assign(st.pick,o.pick||{});st.min=Math.min(st.min??1,o.min??1);st.max=Math.max(st.max??0,o.max??0);st.draft=null;save();$('#msg').textContent='已合併'}catch(x){$('#msg').textContent='內容格式不對，未還原'}}
 });
+async function exportCloud(){
+  const box=$('#dl'),keys=st.vers.flatMap(v=>Object.keys(v.e)),items=[];box.textContent='處理中…';
+  try{for(const n of [...new Set(keys.map(k=>+k.split(':')[0]))].sort((a,b)=>a-b)){await need(n);
+    const out={...CL(n)};
+    for(const d of new Set(keys.filter(k=>+k.split(':')[0]===n).map(keyDay))){if(curOf(d)<=0)continue;Object.keys(out).filter(k=>keyDay(k)===d).forEach(k=>delete out[k]);const v=verFor(d);keysOf(v,d).forEach(k=>out[k]=v.e[k])}
+    if(!Object.keys(out).length)continue;const name='juan-'+pad(n)+'-1.js';
+    const url=URL.createObjectURL(new Blob(['(window.HY_CLOUD=window.HY_CLOUD||{})['+n+']='+JSON.stringify(out)+';\n'],{type:'text/javascript'}));
+    items.push('<li><a href="'+url+'" download="'+name+'">下載 '+name+'</a></li>')}
+    box.innerHTML=items.join('')||'<li>目前沒有存檔可以產生。</li>'}catch(e){box.textContent='資料檔讀取失敗，請再試一次。'}
+}
 /* 重畫時讓畫面停在原處；anchor 指定要固定位置的元件 */
 async function keep(anchor){const y=scrollY,old=anchor&&document.getElementById(anchor),top=old&&old.getBoundingClientRect().top;await render();
   const now=anchor&&document.getElementById(anchor);if(now&&old)scrollBy(0,now.getBoundingClientRect().top-top);else scrollTo(0,y)}
@@ -192,7 +210,7 @@ document.addEventListener('submit',async e=>{
   }catch(x){res.textContent='有卷檔讀不到，請確認 data 資料夾和 index.html 放在一起。';return}
   res.innerHTML='<p class="mute">'+total+' 段'+(total>60?'，顯示前 60 段':'')+'</p><ul>'+out.join('')+'</ul>';
 });
-(async()=>{try{if(!HY.days.length)await load('data/course.js');await render()}catch(e){m.textContent='讀不到資料檔。請先解壓縮整個資料夾，再開啟 index.html。'}})();
+(async()=>{try{if(!HY.days.length)await load('data/course.js');await cloudNeed(0);await render()}catch(e){m.textContent='讀不到資料檔。請先解壓縮整個資料夾，再開啟 index.html。'}})();
 })();
 </script>
 </body></html>
