@@ -63,7 +63,7 @@ const curOf=d=>{const l=versOf(d),p=(st.pick||{})[d];return p===0||l.includes(p)
 const verFor=d=>st.vers.find(v=>v.n===curOf(d));
 const segs=(n,i)=>{const v=verFor(dayOf(n,i));return (v&&v.e[n+':'+i])||(n?HY.juan[n][i].r:[])};
 /* 課表外的天數是自訂頁（juan 0），前後不設限 */
-const changedDays=()=>{const a=[...new Set(st.vers.flatMap(v=>Object.keys(v.e).map(keyDay)).filter(d=>d!=null))].sort((x,y)=>x-y);return a.length?'有存檔的天：第 '+a.join('、')+' 天（各天獨立）':''};
+const changedDays=()=>{const a=[...new Set(st.vers.flatMap(v=>Object.keys(v.e).map(keyDay)).filter(d=>d!=null))].sort((x,y)=>x-y);return '每一天的版本都各自獨立。'+(a.length?'目前已存檔：第 '+a.join('、')+' 天':'')};
 const prune=()=>{st.vers=st.vers.filter(v=>Object.keys(v.e).length)};
 /* 存檔歷史：每次改動版本內容前留一份 */
 const hist=()=>{try{return JSON.parse(localStorage.getItem('hysc_hist')||'[]')}catch(e){return[]}};
@@ -97,7 +97,7 @@ const tools=()=>'<div class="row">'+[['j','經'],['s','疏'],['c','鈔']].map(([
   verRow()+'<div class="mute">'+changedDays()+'</div><div id="note2" class="mute" role="status">'+(canSave?'':'瀏覽器無法儲存，請到「設定」複製備份。')+'</div>';
 const verRow=()=>{const d=view==='day'?day:null,c=d==null?0:curOf(d);
   return '<div class="row" role="group" aria-label="版本">'+(d==null?'':[0,...versOf(d)].map(n=>'<button data-ver="'+n+'" class="'+(c===n?'on':'')+'" aria-pressed="'+(c===n)+'">'+(n?'存'+n:'原典')+'</button>').join(''))+
-  (c?'<button data-dup="1">＋另存成新版</button>':'')+
+  (d==null?'':'<button data-dup="1">＋另存成新版</button>')+
   '<button data-mode="1" class="'+(editing?'on':'')+'" aria-pressed="'+editing+'">'+(editing?'結束編輯':'編輯')+'</button>'+(c&&editing?'<button data-del="1">'+(armed?'再按一次刪除':'刪除')+' 第 '+d+' 天的存'+c+'</button>':'')+'</div>'};
 const cls=()=>Object.keys(st.hide).filter(k=>st.hide[k]).map(k=>'no-'+k).join(' ');
 const range=(n,a,z)=>Array.from({length:z-a},(_,x)=>block(n,a+x)).join('');
@@ -144,7 +144,9 @@ document.addEventListener('click',e=>{
   if(d.hist!=null){const h=hist()[+d.hist];if(h){keepHist();st.vers=h.vers;st.pick={};st.draft=null;save()}return keep()}
   if(d.del){const c=curOf(day);if(!c)return;if(!armed){armed=true}else{keepHist();const v=verFor(day);keysOf(v,day).forEach(k=>delete v.e[k]);st.seqd[day]=Math.max(st.seqd[day]||0,c);delete st.pick[day];if(st.draft&&keyDay(st.draft.id)===day)st.draft=null;prune();armed=false;save()}return keep()}
   armed=false;
-  if(d.dup){if(!closeDraft())return;const c=curOf(day),from=verFor(day);if(!from)return;keepHist();const num=Math.max(st.seqd[day]||0,c,...versOf(day))+1;st.seqd[day]=num;let v=st.vers.find(x=>x.n===num);if(!v){st.vers.push(v={n:num,e:{}});st.vers.sort((p,q)=>p.n-q.n)}keysOf(from,day).forEach(k=>v.e[k]=JSON.parse(JSON.stringify(from.e[k])));st.pick[day]=num;editing=true;save();return keep()}
+  if(d.dup){if(!closeDraft())return;const c=curOf(day),from=verFor(day),x=getDay(day),src={};
+    if(from)keysOf(from,day).forEach(k=>src[k]=from.e[k]);else for(let i=x.from;i<x.to;i++)src[x.juan+':'+i]=x.juan?HY.juan[x.juan][i].r:[['s','']];
+    keepHist();const num=Math.max(st.seqd[day]||0,c,...versOf(day))+1;st.seqd[day]=num;let v=st.vers.find(x=>x.n===num);if(!v){st.vers.push(v={n:num,e:{}});st.vers.sort((p,q)=>p.n-q.n)}Object.assign(v.e,JSON.parse(JSON.stringify(src)));st.pick[day]=num;editing=true;save();return keep()}
   if(d.newpage){const to=d.newpage==='-1'?lo()-1:hi()+1;if(d.newpage==='-1')st.min=to;else st.max=to;save();day=to;query='';armedPage=false;render();scrollTo(0,0);return}
   if(d.rmpage){const p=+d.rmpage,k='0:'+p,has=st.notes[p]||st.done[p]!=null||blanks().includes(p)||(st.draft&&st.draft.id===k);
     if(has&&!armedPage){armedPage=true;return keep()}
