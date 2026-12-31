@@ -48,22 +48,28 @@ const HY={juan:{},days:[],add(n,b){this.juan[n]=b},course(d){this.days=d}};
 (()=>{
 const $=s=>document.querySelector(s), m=$('#m');
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let st={done:{},rev:{},notes:{},hide:{},fs:19,vers:[],cur:0,draft:null};
+let st={done:{},rev:{},notes:{},hide:{},fs:19,vers:[],pick:{},seqd:{},draft:null};
 try{Object.assign(st,JSON.parse(localStorage.getItem('hysc')||'{}'))}catch(e){}
 let canSave=true;
 const save=()=>{try{localStorage.setItem('hysc',JSON.stringify(st));canSave=true}catch(e){canSave=false}return canSave};
-/* 版本：st.cur=0 是原文；存N 只記改過的段落，鍵為「卷:段序」 */
-const ver=()=>st.vers.find(v=>v.n===st.cur);
-const segs=(n,i)=>{const v=ver();return (v&&v.e[n+':'+i])||(n?HY.juan[n][i].r:[])};
-/* 課表外的天數是自訂頁（juan 0），前後不設限 */
+/* 版本：每一天各自獨立。st.vers[].e 以「卷:段序」為鍵；某天的「存N」就是編號 N 裡屬於那一天的段落。st.pick[天]=目前看的版本，0 是原典 */
 const getDay=d=>HY.days[d-1]||{d,juan:0,from:d,to:d+1,pin:'自訂頁',n:0};
 const dayOf=(n,i)=>n?(HY.days.find(y=>y.juan===n&&i>=y.from&&i<y.to)||{}).d:i;
-const changedDays=()=>{const v=ver();if(!v)return'';const a=[...new Set(Object.keys(v.e).map(k=>dayOf(...k.split(':').map(Number))).filter(d=>d!=null))].sort((x,y)=>x-y);return '存'+v.n+' 改過：'+(a.length?'第 '+a.join('、')+' 天':'無')};
+const keyDay=k=>dayOf(...k.split(':').map(Number));
+const keysOf=(v,d)=>Object.keys(v.e).filter(k=>keyDay(k)===d);
+const versOf=d=>st.vers.filter(v=>keysOf(v,d).length).map(v=>v.n).sort((a,b)=>a-b);
+/* 沒選過就顯示最新的存檔 */
+const curOf=d=>{const l=versOf(d),p=(st.pick||{})[d];return p===0||l.includes(p)?p:(l[l.length-1]||0)};
+const verFor=d=>st.vers.find(v=>v.n===curOf(d));
+const segs=(n,i)=>{const v=verFor(dayOf(n,i));return (v&&v.e[n+':'+i])||(n?HY.juan[n][i].r:[])};
+/* 課表外的天數是自訂頁（juan 0），前後不設限 */
+const changedDays=()=>{const a=[...new Set(st.vers.flatMap(v=>Object.keys(v.e).map(keyDay)).filter(d=>d!=null))].sort((x,y)=>x-y);return a.length?'有存檔的天：第 '+a.join('、')+' 天（各天獨立）':''};
+const prune=()=>{st.vers=st.vers.filter(v=>Object.keys(v.e).length)};
 /* 存檔歷史：每次改動版本內容前留一份 */
 const hist=()=>{try{return JSON.parse(localStorage.getItem('hysc_hist')||'[]')}catch(e){return[]}};
 const keepHist=()=>{if(!st.vers.length)return;const h=hist();h.unshift({at:new Date().toLocaleString('zh-TW'),vers:JSON.parse(JSON.stringify(st.vers))});h.length=Math.min(h.length,30);while(h.length){try{localStorage.setItem('hysc_hist',JSON.stringify(h));break}catch(e){h.pop()}}};
 /* 別的分頁存檔後，這頁要先讀進來，避免用舊資料覆蓋 */
-const sync=()=>{try{const o=JSON.parse(localStorage.getItem('hysc'));if(!o)return false;const{cur,draft}=st;Object.assign(st,o,{cur,draft});return true}catch(e){return false}};
+const sync=()=>{try{const o=JSON.parse(localStorage.getItem('hysc'));if(!o)return false;const{pick,draft}=st;Object.assign(st,o,{pick,draft});return true}catch(e){return false}};
 let listPage=null,armedPage=false;
 /* 頁數範圍：按「－／＋」在最前或最後新增一頁 */
 const blanks=()=>st.vers.flatMap(v=>Object.keys(v.e)).filter(k=>k.startsWith('0:')).map(k=>+k.slice(2));
@@ -79,17 +85,20 @@ const nextDay=()=>(HY.days.find(x=>!st.done[x.d])||HY.days[HY.days.length-1]).d;
 const due=()=>HY.days.flatMap(x=>{const t=st.done[x.d];if(t==null)return[];const done=st.rev[x.d]||[];const g=[1,7,30].filter(k=>today()-t>=k&&!done.includes(k));return g.length?[{x,g}]:[]});
 const block=(n,i)=>{
   const b=n?HY.juan[n][i]:{t:'s'},id=n+':'+i;
-  if(st.draft&&st.draft.id===id&&st.draft.cur===st.cur)return editor();
+  const dd=dayOf(n,i);if(st.draft&&st.draft.id===id&&st.draft.cur===curOf(dd))return editor();
   const h=(!n&&!segs(n,i).length?'<span class="mute">這一天是空白的自訂頁。按上方「編輯」即可加入經、疏、鈔。</span>':'')+segs(n,i).map(([k,t])=>{let e=esc(t);if(query)e=e.split(esc(query)).join('<mark>'+esc(query)+'</mark>');return k==='y'?e:'<span class="'+(k==='o'?'s':k)+'">'+e+'</span>'}).join('');
-  const v=ver(),pen=editing?'<button class="pen" data-edit="'+id+'">✎ 修改'+(v&&v.e[id]?'（已改）':'')+'</button>':'';
+  const v=verFor(dd),pen=editing?'<button class="pen" data-edit="'+id+'">✎ 修改'+(v&&v.e[id]?'（已改）':'')+'</button>':'';
   return b.t==='y'?'<details'+(editing?' open':'')+'><summary>音釋（難字讀音）</summary>'+h+pen+'</details>':'<div>'+h+pen+'</div>'};
-const editor=()=>{const d=st.draft;return '<div class="ed" id="ed">'+d.r.map(([k,t],x)=>'<label for="sg'+x+'">'+KN[k]+'</label><textarea id="sg'+x+'" data-seg="'+x+'" rows="'+Math.min(14,Math.ceil(t.length/14)+1)+'">'+esc(t)+'</textarea>').join('')+
+const editor=()=>{const d=st.draft,dd=keyDay(d.id),c=curOf(dd),v=verFor(dd);return '<div class="ed" id="ed">'+d.r.map(([k,t],x)=>'<label for="sg'+x+'">'+KN[k]+'</label><textarea id="sg'+x+'" data-seg="'+x+'" rows="'+Math.min(14,Math.ceil(t.length/14)+1)+'">'+esc(t)+'</textarea>').join('')+
   '<div class="row">'+['j','s','c'].map(k=>'<button data-add="'+k+'">＋'+KN[k]+'段</button>').join('')+'</div><div class="row">'+
-  (st.cur?'<button class="primary" data-ed="save">存入 存'+st.cur+'</button>':'')+'<button class="'+(st.cur?'':'primary')+'" data-ed="new">另存新檔</button><button data-ed="cancel">取消</button>'+
-  (ver()&&ver().e[d.id]?'<button data-ed="revert">此段改回原文</button>':'')+'</div></div>'};
+  (c?'<button class="primary" data-ed="save">存入 存'+c+'</button>':'')+'<button class="'+(c?'':'primary')+'" data-ed="new">另存新檔</button><button data-ed="cancel">取消</button>'+
+  (v&&v.e[d.id]?'<button data-ed="revert">此段改回原文</button>':'')+'</div></div>'};
 const tools=()=>'<div class="row">'+[['j','經'],['s','疏'],['c','鈔']].map(([k,n])=>'<button data-layer="'+k+'" class="'+(st.hide[k]?'':'on')+'" aria-pressed="'+!st.hide[k]+'">'+n+'</button>').join('')+'<button data-fs="-1" aria-label="縮小字">字－</button><button data-fs="1" aria-label="放大字">字＋</button></div>'+
-  '<div class="row" role="group" aria-label="版本">'+[0,...st.vers.map(v=>v.n)].map(n=>'<button data-ver="'+n+'" class="'+(st.cur===n?'on':'')+'" aria-pressed="'+(st.cur===n)+'">'+(n?'存'+n:'原')+'</button>').join('')+
-  '<button data-mode="1" class="'+(editing?'on':'')+'" aria-pressed="'+editing+'">'+(editing?'結束編輯':'編輯')+'</button>'+(st.cur&&editing?'<button data-del="1">'+(armed?'再按一次刪除 存'+st.cur:'刪除此存檔')+'</button>':'')+'</div><div class="mute">'+changedDays()+'</div><div id="note2" class="mute" role="status">'+(canSave?'':'瀏覽器無法儲存，請到「設定」複製備份。')+'</div>';
+  verRow()+'<div class="mute">'+changedDays()+'</div><div id="note2" class="mute" role="status">'+(canSave?'':'瀏覽器無法儲存，請到「設定」複製備份。')+'</div>';
+const verRow=()=>{const d=view==='day'?day:null,c=d==null?0:curOf(d);
+  return '<div class="row" role="group" aria-label="版本">'+(d==null?'':[0,...versOf(d)].map(n=>'<button data-ver="'+n+'" class="'+(c===n?'on':'')+'" aria-pressed="'+(c===n)+'">'+(n?'存'+n:'原典')+'</button>').join(''))+
+  (c?'<button data-dup="1">＋另存成新版</button>':'')+
+  '<button data-mode="1" class="'+(editing?'on':'')+'" aria-pressed="'+editing+'">'+(editing?'結束編輯':'編輯')+'</button>'+(c&&editing?'<button data-del="1">'+(armed?'再按一次刪除':'刪除')+' 第 '+d+' 天的存'+c+'</button>':'')+'</div>'};
 const cls=()=>Object.keys(st.hide).filter(k=>st.hide[k]).map(k=>'no-'+k).join(' ');
 const range=(n,a,z)=>Array.from({length:z-a},(_,x)=>block(n,a+x)).join('');
 const art=inner=>'<article id="art" class="'+cls()+'">'+inner+'</article>';
@@ -124,7 +133,7 @@ async function render(){
   }else{
     m.innerHTML='<h1>設定與說明</h1><p class="mute">進度、筆記和修改的存檔只存在這支裝置的瀏覽器，清除瀏覽資料會一併刪除。請定期備份。</p>'+(canSave?'':'<p>目前無法儲存進度。</p>')+
     '<textarea id="bk" aria-label="備份內容">'+esc(JSON.stringify(st))+'</textarea><div class="row"><button data-act="copy">複製備份</button><button data-act="restore">合併上方備份</button><span id="msg" role="status"></span></div>'+
-    '<h1>存檔歷史</h1><p class="mute">每次存入或刪除前自動保留，最多 30 份。取回會換掉目前的存N內容（目前內容也會先保留）。</p><ul>'+(hist().map((h,i)=>'<li><button data-hist="'+i+'">'+esc(h.at)+'・'+h.vers.map(v=>'存'+Number(v.n)+'（'+Object.keys(v.e).length+' 段）').join('、')+'</button></li>').join('')||'<li class="mute">尚無紀錄</li>')+'</ul>'+
+    '<h1>存檔歷史</h1><p class="mute">每次存入或刪除前自動保留，最多 30 份。取回會把所有天數的存N換成當時的內容（目前內容也會先保留）。</p><ul>'+(hist().map((h,i)=>'<li><button data-hist="'+i+'">'+esc(h.at)+'・'+h.vers.map(v=>'存'+Number(v.n)+'（'+Object.keys(v.e).length+' 段）').join('、')+'</button></li>').join('')||'<li class="mute">尚無紀錄</li>')+'</ul>'+
     '<h1>資料來源與版權</h1><p>《大方廣佛華嚴經疏鈔會本》唐 實叉難陀譯、唐 澄觀述。《乾隆大藏經》No. 1557。電子版：中華電子佛典協會／財團法人佛教電子佛典基金會（CBETA）XML P5a，版本庫 2026-12-24（f347dcb）。</p><p>CBETA 資料僅限非營利使用；轉載須保持核心內容不變，並附版權與版本資訊（cbeta.org/copyright）。本程式只改變排版與分段顯示：換行接續，省略卷首尾題與署名，缺字依 CBETA 缺字表呈現。</p><p class="mute">本本不含《懸談》。日課依經文段與其疏鈔切分，長段在段落處分開，並非正式科判。</p>';
   }
 }
@@ -132,27 +141,29 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   sync();
   if(d.tab)return tab(d.tab);
-  if(d.hist!=null){const h=hist()[+d.hist];if(h){keepHist();st.vers=h.vers;st.cur=h.vers.length?h.vers[h.vers.length-1].n:0;st.draft=null;save()}return keep()}
-  if(d.del){if(!armed){armed=true}else{keepHist();st.seq=Math.max(st.seq||0,st.cur);st.vers=st.vers.filter(v=>v.n!==st.cur);st.cur=0;st.draft=null;armed=false;save()}return keep()}
+  if(d.hist!=null){const h=hist()[+d.hist];if(h){keepHist();st.vers=h.vers;st.pick={};st.draft=null;save()}return keep()}
+  if(d.del){const c=curOf(day);if(!c)return;if(!armed){armed=true}else{keepHist();const v=verFor(day);keysOf(v,day).forEach(k=>delete v.e[k]);st.seqd[day]=Math.max(st.seqd[day]||0,c);delete st.pick[day];if(st.draft&&keyDay(st.draft.id)===day)st.draft=null;prune();armed=false;save()}return keep()}
   armed=false;
+  if(d.dup){if(!closeDraft())return;const c=curOf(day),from=verFor(day);if(!from)return;keepHist();const num=Math.max(st.seqd[day]||0,c,...versOf(day))+1;st.seqd[day]=num;let v=st.vers.find(x=>x.n===num);if(!v){st.vers.push(v={n:num,e:{}});st.vers.sort((p,q)=>p.n-q.n)}keysOf(from,day).forEach(k=>v.e[k]=JSON.parse(JSON.stringify(from.e[k])));st.pick[day]=num;editing=true;save();return keep()}
   if(d.newpage){const to=d.newpage==='-1'?lo()-1:hi()+1;if(d.newpage==='-1')st.min=to;else st.max=to;save();day=to;query='';armedPage=false;render();scrollTo(0,0);return}
   if(d.rmpage){const p=+d.rmpage,k='0:'+p,has=st.notes[p]||st.done[p]!=null||blanks().includes(p)||(st.draft&&st.draft.id===k);
     if(has&&!armedPage){armedPage=true;return keep()}
-    keepHist();st.vers.forEach(v=>delete v.e[k]);delete st.notes[p];delete st.done[p];delete st.rev[p];if(st.draft&&st.draft.id===k)st.draft=null;
+    keepHist();st.vers.forEach(v=>delete v.e[k]);prune();delete st.pick[p];delete st.seqd[p];delete st.notes[p];delete st.done[p];delete st.rev[p];if(st.draft&&st.draft.id===k)st.draft=null;
     if(p<1)st.min=p+1;else st.max=p-1;armedPage=false;day=p<1?p+1:p-1;save();render();scrollTo(0,0);return}
   armedPage=false;
-  if(d.ver!=null){if(!closeDraft())return;st.cur=+d.ver;save();return keep()}
+  if(d.ver!=null){if(!closeDraft())return;st.pick[day]=+d.ver;save();return keep()}
   if(d.mode){if(editing&&!closeDraft())return;editing=!editing;return keep()}
-  if(d.edit){if(!closeDraft())return;const [n,i]=d.edit.split(':').map(Number);let r=segs(n,i).map(x=>x.slice());if(!r.length)r=[['j',''],['s',''],['c','']];st.draft={id:d.edit,cur:st.cur,r,was:JSON.stringify(r)};save();return keep()}
+  if(d.edit){if(!closeDraft())return;const [n,i]=d.edit.split(':').map(Number);let r=segs(n,i).map(x=>x.slice());if(!r.length)r=[['j',''],['s',''],['c','']];st.draft={id:d.edit,cur:curOf(dayOf(n,i)),r,was:JSON.stringify(r)};save();return keep()}
   if(d.add){st.draft.r.push([d.add,'']);save();return keep()}
   if(d.ed){
     const f=st.draft;
     if(d.ed==='cancel'){st.draft=null;save();return keep()}
-    if(d.ed==='revert'){keepHist();delete ver().e[f.id];st.draft=null;save();return keep()}
+    const fd=keyDay(f.id);
+    if(d.ed==='revert'){keepHist();delete verFor(fd).e[f.id];prune();st.draft=null;save();return keep()}
     const r=f.r.filter(x=>x[1]!=='');const blank=f.id.startsWith('0:');if(!r.length&&!blank)r.push(['s','']);keepHist();
-    let v=ver();
-    if(d.ed==='new'){const num=Math.max(st.seq||0,0,...st.vers.map(x=>x.n))+1;st.seq=num;v={n:num,e:v?Object.assign({},v.e):{}};st.vers.push(v);st.cur=num}
-    if(r.length)v.e[f.id]=r;else delete v.e[f.id];st.draft=null;save();return keep()}
+    let v=verFor(fd);
+    if(d.ed==='new'){const num=Math.max(st.seqd[fd]||0,0,...versOf(fd))+1;st.seqd[fd]=num;const from=v;v=st.vers.find(x=>x.n===num);if(!v){st.vers.push(v={n:num,e:{}});st.vers.sort((p,q)=>p.n-q.n)}if(from)keysOf(from,fd).forEach(k=>v.e[k]=from.e[k]);st.pick[fd]=num}
+    if(r.length)v.e[f.id]=r;else delete v.e[f.id];prune();st.draft=null;save();return keep()}
   if(d.day){query='';day=+d.day;view='day';render();scrollTo(0,0);return}
   if(d.done){if(st.done[d.done]!=null){delete st.done[d.done];delete st.rev[d.done]}else st.done[d.done]=today();day=+d.done;save();return render()}
   if(d.rev){const t=st.done[d.rev];st.rev[d.rev]=[1,7,30].filter(k=>today()-t>=k);save();return render()}
@@ -162,12 +173,12 @@ document.addEventListener('click',e=>{
   if(d.act==='copy'){const t=$('#bk');const fail=()=>{t.select();$('#msg').textContent='請手動複製'};navigator.clipboard?navigator.clipboard.writeText(t.value).then(()=>$('#msg').textContent='已複製',fail):fail()}
   if(d.act==='restore'){try{const o=JSON.parse($('#bk').value);if(!o.done||!o.notes)throw 0;const vs=Array.isArray(o.vers)?o.vers:[];if(!vs.every(v=>Number.isInteger(v.n)&&v.e&&Object.values(v.e).every(r=>Array.isArray(r)&&r.every(x=>KN[x[0]]&&typeof x[1]==='string'))))throw 0;
     keepHist();for(const v of vs){let t=st.vers.find(x=>x.n===v.n);if(!t)st.vers.push(t={n:v.n,e:{}});Object.assign(t.e,v.e)}
-    st.vers.sort((p,q)=>p.n-q.n);for(const k of ['done','rev','notes'])Object.assign(st[k],o[k]||{});st.cur=vs.some(v=>v.n===o.cur)?o.cur:st.cur;st.min=Math.min(st.min??1,o.min??1);st.max=Math.max(st.max??0,o.max??0);st.seq=Math.max(st.seq||0,o.seq||0,0,...st.vers.map(v=>v.n));st.draft=null;save();$('#msg').textContent='已合併'}catch(x){$('#msg').textContent='內容格式不對，未還原'}}
+    st.vers.sort((p,q)=>p.n-q.n);for(const k of ['done','rev','notes'])Object.assign(st[k],o[k]||{});for(const k in o.seqd||{})st.seqd[k]=Math.max(st.seqd[k]||0,o.seqd[k]);Object.assign(st.pick,o.pick||{});st.min=Math.min(st.min??1,o.min??1);st.max=Math.max(st.max??0,o.max??0);st.draft=null;save();$('#msg').textContent='已合併'}catch(x){$('#msg').textContent='內容格式不對，未還原'}}
 });
 /* 重畫時讓畫面停在原處；anchor 指定要固定位置的元件 */
 async function keep(anchor){const y=scrollY,old=anchor&&document.getElementById(anchor),top=old&&old.getBoundingClientRect().top;await render();
   const now=anchor&&document.getElementById(anchor);if(now&&old)scrollBy(0,now.getBoundingClientRect().top-top);else scrollTo(0,y)}
-function closeDraft(){const f=st.draft;if(f&&f.cur===st.cur&&JSON.stringify(f.r)!==f.was){const el=$('#note2');if(el)el.textContent='有一段修改還沒存。請先按存檔或取消。';const ed=$('#ed');if(ed)ed.scrollIntoView({block:'center'});return false}st.draft=null;return true}
+function closeDraft(){const f=st.draft;if(f&&f.cur===curOf(keyDay(f.id))&&JSON.stringify(f.r)!==f.was){const el=$('#note2');if(el)el.textContent='有一段修改還沒存。請先按存檔或取消。';const ed=$('#ed');if(ed)ed.scrollIntoView({block:'center'});return false}st.draft=null;return true}
 addEventListener('storage',e=>{if(e.key==='hysc'&&sync()&&!st.draft)keep()});
 addEventListener('pageshow',e=>{if(e.persisted&&sync())keep()});
 document.addEventListener('input',e=>{sync();const g=e.target.dataset.seg;if(g!=null&&st.draft){st.draft.r[+g][1]=e.target.value;save()}const d=e.target.dataset.note;if(d){st.notes[d]=e.target.value;save()}});
